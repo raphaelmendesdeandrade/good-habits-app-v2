@@ -1,0 +1,9 @@
+# .gcloudignore
+.git
+.gitignore
+node_modules
+dist
+server.log
+startup.log
+.env
+.DS_Store

@@ -22,7 +22,7 @@ const addStartupLog = (msg: string) => {
 addStartupLog("Initializing Express server...");
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // --- GLOBAL ERROR CATCHING ---
 process.on('uncaughtException', (err) => {
