@@ -1,4 +1,5 @@
 import express from "express";
+import { GoogleGenAI, Type } from "@google/genai";
 import { google } from "googleapis";
 import cookieSession from "cookie-session";
 import dotenv from "dotenv";
@@ -150,8 +151,58 @@ const getOAuthClient = (req?: express.Request) => {
 const api = express.Router();
 
 api.use((req, res, next) => {
-  addLog(`[API ROUTER ENTER] ${req.method} ${req.url} (Original: ${req.originalUrl})`);
+  addLog(`[API ROUTER ENTER] ${req.method} ${req.originalUrl}`);
   next();
+});
+
+api.post(["/ai/process-dictation", "/ai/process-dictation/"], async (req, res) => {
+  const { transcript, activities, customPrompt } = req.body;
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(500).json({ error: "GEMINI_API_KEY not configured on server" });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: apiKey });
+    
+    const activityList = (activities || []).map((a: any) => ({ title: a.title, id: a.id }));
+    const prompt = customPrompt || `User transcript: "${transcript}"
+      Available activities: ${JSON.stringify(activityList)}
+      Current date context: ${new Date().toLocaleDateString()} (Today is ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()]})
+      Task: Parse the transcript and identify which activities were mentioned as completed.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-1.5-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              activityId: { type: Type.STRING },
+              activityTitle: { type: Type.STRING },
+              completed: { type: Type.BOOLEAN },
+              duration: { type: Type.NUMBER },
+              note: { type: Type.STRING },
+              day: { type: Type.STRING },
+              isNew: { type: Type.BOOLEAN },
+              suggestedCategoryName: { type: Type.STRING },
+              suggestedCategoryIcon: { type: Type.STRING }
+            },
+            required: ["activityId", "activityTitle", "completed"]
+          }
+        }
+      }
+    });
+
+    res.json(JSON.parse(response.text || "[]"));
+  } catch (error: any) {
+    console.error("[AI] Error:", error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 api.get(["/auth/google/url", "/auth/google/url/"], (req, res) => {
